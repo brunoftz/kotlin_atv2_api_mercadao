@@ -2,6 +2,121 @@
 
 API REST em **Kotlin Multiplatform** com servidor **Ktor**, persistência no **Supabase (PostgreSQL)** via cliente HTTP PostgREST e serialização **kotlinx.serialization**.
 
+## Como rodar o projeto
+
+### 1. Pré-requisitos
+
+- **JDK 21+** instalado e `JAVA_HOME` apontando para ele
+- Conta no [Supabase](https://supabase.com)
+- Terminal na **raiz do repositório** (onde está o `gradlew.bat`)
+
+### 2. Banco de dados no Supabase
+
+1. Crie um projeto no Supabase.
+2. No **SQL Editor**, execute [`schema/estocadao_schema.sql`](schema/estocadao_schema.sql).
+3. (Opcional) Popule dados de exemplo com [`schema/seed_data.sql`](schema/seed_data.sql).
+4. Confirme as tabelas `products`, `stock_items` e a view `stock_summary`.
+5. Em **Project Settings → API**, anote:
+   - **Project URL** → será o `SUPABASE_URL`
+   - **anon public** (ou **service_role**) → será o `SUPABASE_KEY`  
+     Para desenvolvimento local, a chave `anon` costuma bastar com as políticas RLS do script.
+
+### 3. Variáveis de ambiente
+
+Configure **obrigatoriamente** `SUPABASE_URL` e `SUPABASE_KEY`. A porta `PORT` é opcional (padrão `8080`).
+
+| Variável | Obrigatória | Descrição |
+|----------|-------------|-----------|
+| `SUPABASE_URL` | Sim | URL do projeto (ex.: `https://abc123.supabase.co`). **Sem** `/rest/v1` no final. |
+| `SUPABASE_KEY` | Sim | Chave da API (anon ou service_role). **Não commitar.** |
+| `PORT` | Não | Porta HTTP do servidor Ktor (padrão: `8080`). |
+
+**Ordem de leitura das credenciais** (a primeira encontrada vale):
+
+1. Propriedades JVM (`-DSUPABASE_URL=...`) — usadas automaticamente pelo Gradle ao rodar `:server:run` se você tiver `.env` ou `local.properties`
+2. Variáveis de ambiente do sistema (`SUPABASE_URL`, `SUPABASE_KEY`)
+3. Arquivos na raiz: `local.properties` e/ou `.env`
+
+Escolha **uma** das formas abaixo:
+
+#### Opção A — arquivo `.env` (recomendado)
+
+```powershell
+copy .env.example .env
+```
+
+Edite `.env` na raiz:
+
+```env
+SUPABASE_URL=https://xxxx.supabase.co
+SUPABASE_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+PORT=8080
+```
+
+O arquivo `.env` está no `.gitignore` e não deve ir para o Git.
+
+#### Opção B — `local.properties`
+
+Crie `local.properties` na raiz (também ignorado pelo Git):
+
+```properties
+SUPABASE_URL=https://xxxx.supabase.co
+SUPABASE_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+```
+
+#### Opção C — variáveis de ambiente do terminal
+
+**PowerShell (sessão atual):**
+
+```powershell
+$env:SUPABASE_URL="https://xxxx.supabase.co"
+$env:SUPABASE_KEY="sua-chave"
+$env:PORT="8080"
+```
+
+**Linux / macOS:**
+
+```bash
+export SUPABASE_URL="https://xxxx.supabase.co"
+export SUPABASE_KEY="sua-chave"
+export PORT=8080
+```
+
+Modelo completo: [`.env.example`](.env.example).
+
+### 4. Subir a API
+
+Na raiz do projeto:
+
+```powershell
+.\gradlew.bat :server:run
+```
+
+**Linux / macOS:**
+
+```bash
+./gradlew :server:run
+```
+
+A API fica disponível em **http://localhost:8080** (ou na porta definida em `PORT`).
+
+Teste rápido:
+
+```powershell
+curl http://localhost:8080/
+curl http://localhost:8080/products
+```
+
+Se `SUPABASE_URL` ou `SUPABASE_KEY` estiverem ausentes, o servidor encerra com erro pedindo para configurar `.env` ou `local.properties`.
+
+### 5. Build (sem rodar)
+
+```powershell
+.\gradlew.bat :server:build
+```
+
+---
+
 ## Estrutura do projeto
 
 | Módulo | Responsabilidade |
@@ -17,23 +132,6 @@ API REST em **Kotlin Multiplatform** com servidor **Ktor**, persistência no **S
 - **Repositórios** (`shared/.../data`) — acesso ao Supabase
 - **Modelos** (`shared/.../domain/models`) — DTOs serializáveis
 
-## Pré-requisitos
-
-- JDK 21+
-- Conta no [Supabase](https://supabase.com)
-- Gradle (wrapper incluído)
-
-## Configuração do Supabase
-
-1. Crie um projeto no Supabase.
-2. No **SQL Editor**, execute o script [`schema/estocadao_schema.sql`](schema/estocadao_schema.sql).
-3. (Opcional) Popule dados de exemplo com [`schema/seed_data.sql`](schema/seed_data.sql).
-4. Confirme as tabelas `products`, `stock_items` e a view `stock_summary`.
-5. Em **Project Settings → API**, copie:
-   - **Project URL** → `SUPABASE_URL`
-   - **anon public** ou **service_role** key → `SUPABASE_KEY`  
-     (para desenvolvimento local, a chave `anon` costuma bastar com as políticas RLS do script)
-
 ### Integridade referencial
 
 `stock_items.product_id` referencia `products.id` com **`ON DELETE CASCADE`**: ao remover um produto, os itens de estoque vinculados são removidos automaticamente.
@@ -41,42 +139,6 @@ API REST em **Kotlin Multiplatform** com servidor **Ktor**, persistência no **S
 ### Endpoint `/stock/summary`
 
 A agregação é feita no PostgreSQL pela view `stock_summary` (`GROUP BY` + `SUM`), exposta via PostgREST — não há soma manual em Kotlin.
-
-## Variáveis de ambiente
-
-| Variável | Descrição |
-|----------|-----------|
-| `SUPABASE_URL` | URL base do projeto (ex.: `https://abc123.supabase.co`, **sem** `/rest/v1`) |
-| `SUPABASE_KEY` | Chave da API (não commitar) |
-| `PORT` | Porta do servidor (opcional, padrão `8080`) |
-
-### Opção A — `local.properties` (recomendado no desenvolvimento)
-
-Crie na raiz do repositório:
-
-```properties
-SUPABASE_URL=https://xxxx.supabase.co
-SUPABASE_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-```
-
-O arquivo já está no `.gitignore`.
-
-### Opção B — variáveis de ambiente
-
-```powershell
-$env:SUPABASE_URL="https://xxxx.supabase.co"
-$env:SUPABASE_KEY="sua-chave"
-```
-
-Veja também [`.env.example`](.env.example).
-
-## Executar localmente
-
-```powershell
-.\gradlew.bat :server:run
-```
-
-A API sobe em `http://localhost:8080`.
 
 ## Endpoints
 
@@ -141,12 +203,6 @@ A API sobe em `http://localhost:8080`.
 - Este `README.md` com instruções de execução
 - Variáveis de ambiente documentadas
 - Schema SQL em `schema/estocadao_schema.sql` (exporte um print do diagrama/tabelas no painel Supabase após executar o script)
-
-## Build
-
-```powershell
-.\gradlew.bat :server:build
-```
 
 ## Tecnologias
 
